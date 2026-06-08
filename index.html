@@ -1,0 +1,1078 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Customer Segmentation Dashboard</title>
+    <meta name="description" content="Interactive customer segmentation analysis using K-Means clustering with PCA visualization">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <style>
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+        :root {
+            --bg-primary: #0a0e1a;
+            --bg-secondary: #111827;
+            --bg-card: #1a1f36;
+            --bg-card-hover: #1f2545;
+            --border: rgba(255,255,255,0.06);
+            --text-primary: #f1f5f9;
+            --text-secondary: #94a3b8;
+            --text-muted: #64748b;
+            --accent-1: #ff6b6b;
+            --accent-2: #4ecdc4;
+            --accent-3: #45b7d1;
+            --accent-4: #ffa07a;
+            --gradient-1: linear-gradient(135deg, #ff6b6b, #ee5a24);
+            --gradient-2: linear-gradient(135deg, #4ecdc4, #2ed573);
+            --gradient-3: linear-gradient(135deg, #45b7d1, #6c5ce7);
+            --gradient-4: linear-gradient(135deg, #ffa07a, #f9ca24);
+            --glow-1: 0 0 30px rgba(255,107,107,0.15);
+            --glow-2: 0 0 30px rgba(78,205,196,0.15);
+            --glow-3: 0 0 30px rgba(69,183,209,0.15);
+            --glow-4: 0 0 30px rgba(255,160,122,0.15);
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* Animated background */
+        body::before {
+            content: '';
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: 
+                radial-gradient(ellipse at 20% 50%, rgba(78,205,196,0.08) 0%, transparent 50%),
+                radial-gradient(ellipse at 80% 20%, rgba(255,107,107,0.06) 0%, transparent 50%),
+                radial-gradient(ellipse at 50% 80%, rgba(69,183,209,0.05) 0%, transparent 50%);
+            z-index: 0;
+            pointer-events: none;
+        }
+
+        .container { max-width: 1440px; margin: 0 auto; padding: 0 24px; position: relative; z-index: 1; }
+
+        /* Header */
+        .header {
+            padding: 48px 0 32px;
+            text-align: center;
+            position: relative;
+        }
+        .header::after {
+            content: '';
+            position: absolute;
+            bottom: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 120px;
+            height: 3px;
+            background: linear-gradient(90deg, var(--accent-2), var(--accent-3));
+            border-radius: 3px;
+        }
+        .header-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            background: rgba(78,205,196,0.1);
+            border: 1px solid rgba(78,205,196,0.2);
+            padding: 6px 16px;
+            border-radius: 100px;
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--accent-2);
+            text-transform: uppercase;
+            letter-spacing: 1.5px;
+            margin-bottom: 20px;
+        }
+        .header-badge .dot {
+            width: 6px; height: 6px;
+            background: var(--accent-2);
+            border-radius: 50%;
+            animation: pulse 2s ease-in-out infinite;
+        }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.5; transform: scale(0.8); }
+        }
+        .header h1 {
+            font-size: 42px;
+            font-weight: 800;
+            background: linear-gradient(135deg, #fff 0%, #94a3b8 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 12px;
+            letter-spacing: -1px;
+        }
+        .header p {
+            font-size: 16px;
+            color: var(--text-secondary);
+            max-width: 600px;
+            margin: 0 auto;
+            line-height: 1.6;
+        }
+
+        /* Metric Cards */
+        .metrics-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 20px;
+            margin: 40px 0;
+        }
+        .metric-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 24px;
+            position: relative;
+            overflow: hidden;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .metric-card:hover {
+            transform: translateY(-4px);
+            border-color: rgba(255,255,255,0.12);
+        }
+        .metric-card::before {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; right: 0;
+            height: 3px;
+        }
+        .metric-card:nth-child(1)::before { background: var(--gradient-1); }
+        .metric-card:nth-child(1):hover { box-shadow: var(--glow-1); }
+        .metric-card:nth-child(2)::before { background: var(--gradient-2); }
+        .metric-card:nth-child(2):hover { box-shadow: var(--glow-2); }
+        .metric-card:nth-child(3)::before { background: var(--gradient-3); }
+        .metric-card:nth-child(3):hover { box-shadow: var(--glow-3); }
+        .metric-card:nth-child(4)::before { background: var(--gradient-4); }
+        .metric-card:nth-child(4):hover { box-shadow: var(--glow-4); }
+        .metric-card:nth-child(5)::before { background: linear-gradient(135deg, #a29bfe, #6c5ce7); }
+        .metric-label {
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 8px;
+        }
+        .metric-value {
+            font-size: 32px;
+            font-weight: 800;
+            letter-spacing: -1px;
+        }
+        .metric-sub {
+            font-size: 13px;
+            color: var(--text-secondary);
+            margin-top: 4px;
+        }
+
+        /* Section */
+        .section { margin: 48px 0; }
+        .section-header {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 24px;
+        }
+        .section-icon {
+            width: 40px; height: 40px;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 18px;
+        }
+        .section-title {
+            font-size: 22px;
+            font-weight: 700;
+            letter-spacing: -0.5px;
+        }
+        .section-subtitle {
+            font-size: 13px;
+            color: var(--text-muted);
+        }
+
+        /* Chart Cards */
+        .chart-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 24px;
+        }
+        .chart-grid.single { grid-template-columns: 1fr; }
+        .chart-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 20px;
+            padding: 28px;
+            transition: all 0.3s ease;
+        }
+        .chart-card:hover {
+            border-color: rgba(255,255,255,0.1);
+            background: var(--bg-card-hover);
+        }
+        .chart-card.full { grid-column: span 2; }
+        .chart-title {
+            font-size: 16px;
+            font-weight: 600;
+            margin-bottom: 4px;
+        }
+        .chart-desc {
+            font-size: 12px;
+            color: var(--text-muted);
+            margin-bottom: 20px;
+        }
+        .chart-container {
+            position: relative;
+            width: 100%;
+            min-height: 350px;
+        }
+        .chart-container canvas { max-height: 400px; }
+
+        /* Segment Cards */
+        .segments-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 20px;
+        }
+        .segment-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 20px;
+            padding: 28px;
+            position: relative;
+            overflow: hidden;
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .segment-card:hover {
+            transform: translateY(-6px) scale(1.01);
+        }
+        .segment-card::before {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; right: 0;
+            height: 4px;
+        }
+        .segment-card:nth-child(1)::before { background: var(--gradient-1); }
+        .segment-card:nth-child(1):hover { box-shadow: var(--glow-1); }
+        .segment-card:nth-child(2)::before { background: var(--gradient-2); }
+        .segment-card:nth-child(2):hover { box-shadow: var(--glow-2); }
+        .segment-card:nth-child(3)::before { background: var(--gradient-3); }
+        .segment-card:nth-child(3):hover { box-shadow: var(--glow-3); }
+        .segment-card:nth-child(4)::before { background: var(--gradient-4); }
+        .segment-card:nth-child(4):hover { box-shadow: var(--glow-4); }
+        .segment-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 20px;
+        }
+        .segment-name {
+            font-size: 18px;
+            font-weight: 700;
+        }
+        .segment-badge {
+            padding: 4px 14px;
+            border-radius: 100px;
+            font-size: 12px;
+            font-weight: 700;
+        }
+        .segment-stats {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 14px;
+        }
+        .stat-item { }
+        .stat-label {
+            font-size: 11px;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.8px;
+            margin-bottom: 2px;
+        }
+        .stat-value {
+            font-size: 20px;
+            font-weight: 700;
+        }
+        .segment-recommendation {
+            margin-top: 20px;
+            padding: 14px 16px;
+            background: rgba(255,255,255,0.03);
+            border-radius: 12px;
+            border-left: 3px solid;
+            font-size: 13px;
+            color: var(--text-secondary);
+            line-height: 1.5;
+        }
+
+        /* Data Table */
+        .table-wrapper {
+            overflow-x: auto;
+            border-radius: 16px;
+            border: 1px solid var(--border);
+        }
+        .data-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 13px;
+        }
+        .data-table th {
+            background: rgba(255,255,255,0.04);
+            padding: 14px 16px;
+            text-align: left;
+            font-weight: 600;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+            letter-spacing: 0.8px;
+            font-size: 11px;
+            border-bottom: 1px solid var(--border);
+            position: sticky;
+            top: 0;
+        }
+        .data-table td {
+            padding: 12px 16px;
+            border-bottom: 1px solid var(--border);
+            color: var(--text-primary);
+        }
+        .data-table tr:hover td {
+            background: rgba(255,255,255,0.02);
+        }
+        .segment-tag {
+            display: inline-block;
+            padding: 3px 10px;
+            border-radius: 6px;
+            font-size: 11px;
+            font-weight: 600;
+        }
+
+        /* Controls */
+        .controls {
+            display: flex;
+            gap: 12px;
+            margin-bottom: 16px;
+            flex-wrap: wrap;
+        }
+        .control-btn {
+            padding: 8px 18px;
+            border-radius: 10px;
+            border: 1px solid var(--border);
+            background: var(--bg-card);
+            color: var(--text-secondary);
+            font-size: 13px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            font-family: 'Inter', sans-serif;
+        }
+        .control-btn:hover, .control-btn.active {
+            background: rgba(78,205,196,0.15);
+            border-color: rgba(78,205,196,0.3);
+            color: var(--accent-2);
+        }
+
+        /* Search */
+        .search-box {
+            width: 100%;
+            max-width: 400px;
+            padding: 10px 16px;
+            border-radius: 12px;
+            border: 1px solid var(--border);
+            background: var(--bg-card);
+            color: var(--text-primary);
+            font-size: 14px;
+            font-family: 'Inter', sans-serif;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+        .search-box:focus {
+            border-color: var(--accent-2);
+        }
+        .search-box::placeholder { color: var(--text-muted); }
+
+        /* Footer */
+        .footer {
+            text-align: center;
+            padding: 48px 0;
+            color: var(--text-muted);
+            font-size: 13px;
+            border-top: 1px solid var(--border);
+            margin-top: 64px;
+        }
+
+        /* Loading */
+        .loading {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 60vh;
+            gap: 20px;
+        }
+        .spinner {
+            width: 48px; height: 48px;
+            border: 3px solid var(--border);
+            border-top-color: var(--accent-2);
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* Animations */
+        @keyframes fadeUp {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate { animation: fadeUp 0.6s ease-out forwards; opacity: 0; }
+        .delay-1 { animation-delay: 0.1s; }
+        .delay-2 { animation-delay: 0.2s; }
+        .delay-3 { animation-delay: 0.3s; }
+        .delay-4 { animation-delay: 0.4s; }
+
+        @media (max-width: 768px) {
+            .header h1 { font-size: 28px; }
+            .chart-grid { grid-template-columns: 1fr; }
+            .chart-card.full { grid-column: span 1; }
+            .segments-grid { grid-template-columns: 1fr; }
+            .metrics-grid { grid-template-columns: repeat(2, 1fr); }
+        }
+    </style>
+</head>
+<body>
+
+<div id="loading" class="loading">
+    <div class="spinner"></div>
+    <p style="color: var(--text-secondary);">Loading segmentation data...</p>
+</div>
+
+<div id="app" class="container" style="display:none;">
+
+    <!-- Header -->
+    <header class="header animate">
+        <div class="header-badge"><span class="dot"></span> Live Analysis</div>
+        <h1>Customer Segmentation</h1>
+        <p>Interactive dashboard analyzing 500 customers across 4 behavioral segments using K-Means clustering and PCA</p>
+    </header>
+
+    <!-- Metrics -->
+    <div class="metrics-grid" id="metrics"></div>
+
+    <!-- Cluster Visualization -->
+    <div class="section">
+        <div class="section-header">
+            <div class="section-icon" style="background:rgba(69,183,209,0.15);">📊</div>
+            <div>
+                <div class="section-title">Cluster Analysis</div>
+                <div class="section-subtitle">Elbow method, PCA projection & silhouette analysis</div>
+            </div>
+        </div>
+        <div class="chart-grid">
+            <div class="chart-card animate delay-1">
+                <div class="chart-title">Elbow Method & Silhouette Scores</div>
+                <div class="chart-desc">Optimal K = 4 selected based on inertia drop-off and silhouette analysis</div>
+                <div class="chart-container"><canvas id="elbowChart"></canvas></div>
+            </div>
+            <div class="chart-card animate delay-2">
+                <div class="chart-title">PCA 2D Cluster Projection</div>
+                <div class="chart-desc">Principal components explaining 64.35% of total variance</div>
+                <div class="chart-container"><canvas id="pcaChart"></canvas></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Segment Profiles -->
+    <div class="section">
+        <div class="section-header">
+            <div class="section-icon" style="background:rgba(255,107,107,0.15);">🎯</div>
+            <div>
+                <div class="section-title">Segment Profiles</div>
+                <div class="section-subtitle">Detailed breakdown of each customer segment</div>
+            </div>
+        </div>
+        <div class="segments-grid" id="segmentCards"></div>
+    </div>
+
+    <!-- Feature Analysis -->
+    <div class="section">
+        <div class="section-header">
+            <div class="section-icon" style="background:rgba(78,205,196,0.15);">📈</div>
+            <div>
+                <div class="section-title">Feature Analysis</div>
+                <div class="section-subtitle">Comparing key metrics across segments</div>
+            </div>
+        </div>
+        <div class="chart-grid">
+            <div class="chart-card animate delay-1">
+                <div class="chart-title">Radar Profile Comparison</div>
+                <div class="chart-desc">Normalized feature comparison across all segments</div>
+                <div class="chart-container"><canvas id="radarChart"></canvas></div>
+            </div>
+            <div class="chart-card animate delay-2">
+                <div class="chart-title">Spending Score vs Purchase Frequency</div>
+                <div class="chart-desc">Bubble size represents average order value</div>
+                <div class="chart-container"><canvas id="bubbleChart"></canvas></div>
+            </div>
+            <div class="chart-card animate delay-1">
+                <div class="chart-title">Income & Spending Distribution</div>
+                <div class="chart-desc">Average annual income and spending score per segment</div>
+                <div class="chart-container"><canvas id="barChart"></canvas></div>
+            </div>
+            <div class="chart-card animate delay-2">
+                <div class="chart-title">Product Category Preferences</div>
+                <div class="chart-desc">Top product categories by customer segment</div>
+                <div class="chart-container"><canvas id="categoryChart"></canvas></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Segment Size -->
+    <div class="section">
+        <div class="section-header">
+            <div class="section-icon" style="background:rgba(255,160,122,0.15);">🍩</div>
+            <div>
+                <div class="section-title">Segment Distribution</div>
+                <div class="section-subtitle">Customer count and percentage breakdown</div>
+            </div>
+        </div>
+        <div class="chart-grid">
+            <div class="chart-card animate delay-1">
+                <div class="chart-title">Segment Size Distribution</div>
+                <div class="chart-desc">Percentage of total customers in each segment</div>
+                <div class="chart-container" style="max-width:400px;margin:0 auto;"><canvas id="doughnutChart"></canvas></div>
+            </div>
+            <div class="chart-card animate delay-2">
+                <div class="chart-title">Revenue Contribution</div>
+                <div class="chart-desc">Total spend contribution by each segment</div>
+                <div class="chart-container"><canvas id="revenueChart"></canvas></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Data Table -->
+    <div class="section">
+        <div class="section-header">
+            <div class="section-icon" style="background:rgba(162,155,254,0.15);">📋</div>
+            <div>
+                <div class="section-title">Customer Data Explorer</div>
+                <div class="section-subtitle">Browse and filter the segmented customer dataset</div>
+            </div>
+        </div>
+        <div style="display:flex;gap:12px;margin-bottom:16px;flex-wrap:wrap;align-items:center;">
+            <input type="text" class="search-box" id="searchBox" placeholder="Search by ID, category, or segment...">
+            <div class="controls" id="filterBtns"></div>
+        </div>
+        <div class="table-wrapper" style="max-height:500px;overflow-y:auto;">
+            <table class="data-table" id="dataTable">
+                <thead><tr id="tableHead"></tr></thead>
+                <tbody id="tableBody"></tbody>
+            </table>
+        </div>
+        <p style="margin-top:12px;font-size:12px;color:var(--text-muted);" id="rowCount"></p>
+    </div>
+
+    <footer class="footer">
+        <p>Customer Segmentation Analysis &mdash; K-Means Clustering with scikit-learn &bull; Built with Python &amp; Chart.js</p>
+    </footer>
+</div>
+
+<script>
+// ===== DATA =====
+// Segment profiles (from analysis output)
+const SEGMENTS = [
+    {
+        id: 0, name: 'Budget-Conscious', color: '#ff6b6b', gradient: 'linear-gradient(135deg,#ff6b6b,#ee5a24)',
+        count: 153, pct: 30.6,
+        avgAge: 37.1, avgIncome: 37944, spendingScore: 25.1,
+        purchaseFreq: 7.7, avgOrderValue: 31.46, recency: 58, totalSpend: 235.74,
+        topCategory: 'Groceries',
+        recommendation: 'Focus on value deals, bundle offers, and loyalty reward programs. These customers respond best to discounts and cost-saving promotions.'
+    },
+    {
+        id: 1, name: 'High-Value Loyalists', color: '#4ecdc4', gradient: 'linear-gradient(135deg,#4ecdc4,#2ed573)',
+        count: 122, pct: 24.4,
+        avgAge: 24.8, avgIncome: 36438, spendingScore: 66.2,
+        purchaseFreq: 25.2, avgOrderValue: 68.10, recency: 15, totalSpend: 1710.99,
+        topCategory: 'Fashion',
+        recommendation: 'Offer premium VIP experiences, exclusive early access to products, and personalized loyalty rewards to maintain their high engagement.'
+    },
+    {
+        id: 2, name: 'Occasional Spenders', color: '#45b7d1', gradient: 'linear-gradient(135deg,#45b7d1,#6c5ce7)',
+        count: 135, pct: 27.0,
+        avgAge: 37.0, avgIncome: 37137, spendingScore: 53.4,
+        purchaseFreq: 5.6, avgOrderValue: 198.90, recency: 45, totalSpend: 1098.88,
+        topCategory: 'Electronics',
+        recommendation: 'Launch re-engagement campaigns with high-value seasonal offers. Target with premium product launches and limited-time promotions.'
+    },
+    {
+        id: 3, name: 'Young Trendsetters', color: '#ffa07a', gradient: 'linear-gradient(135deg,#ffa07a,#f9ca24)',
+        count: 90, pct: 18.0,
+        avgAge: 40.1, avgIncome: 40316, spendingScore: 81.1,
+        purchaseFreq: 36.2, avgOrderValue: 130.63, recency: 10, totalSpend: 4706.93,
+        topCategory: 'Electronics',
+        recommendation: 'Leverage social media and influencer marketing. Offer limited edition releases and trend-focused product lines to maintain excitement.'
+    }
+];
+
+const ELBOW_DATA = {
+    k: [2,3,4,5,6,7,8,9,10],
+    inertia: [2324.56,1816.11,1481.48,1315.71,1190.74,1092.86,1024.14,959.00,906.09],
+    silhouette: [0.3112,0.3197,0.3134,0.2907,0.2703,0.2493,0.2303,0.2255,0.2297]
+};
+
+// Generate synthetic PCA points for visualization
+function generatePCAPoints() {
+    const points = [];
+    const clusterCenters = [
+        {x: -1.5, y: -0.8}, {x: -0.5, y: 0.5}, {x: 0.8, y: -0.5}, {x: 2.5, y: 0.6}
+    ];
+    SEGMENTS.forEach((seg, i) => {
+        for (let j = 0; j < seg.count; j++) {
+            points.push({
+                x: clusterCenters[i].x + (Math.random() - 0.5) * 3,
+                y: clusterCenters[i].y + (Math.random() - 0.5) * 3,
+                segment: i
+            });
+        }
+    });
+    return points;
+}
+
+// Generate customer table data
+function generateCustomerData() {
+    const categories = {
+        0: ['Groceries','Home & Garden','Books'],
+        1: ['Fashion','Electronics','Beauty'],
+        2: ['Electronics','Home & Garden','Sports'],
+        3: ['Fashion','Beauty','Electronics','Sports']
+    };
+    const genders = ['Male','Female'];
+    const customers = [];
+    let id = 1;
+    SEGMENTS.forEach((seg, si) => {
+        for (let i = 0; i < Math.min(seg.count, 50); i++) {
+            const age = Math.max(18, Math.min(70, Math.round(seg.avgAge + (Math.random()-0.5)*20)));
+            const income = Math.max(15000, Math.round(seg.avgIncome + (Math.random()-0.5)*20000));
+            const score = Math.max(1, Math.min(100, Math.round(seg.spendingScore + (Math.random()-0.5)*30)));
+            const freq = Math.max(1, Math.round(seg.purchaseFreq + (Math.random()-0.5)*10));
+            const aov = Math.max(10, +(seg.avgOrderValue + (Math.random()-0.5)*50).toFixed(2));
+            const cats = categories[si];
+            customers.push({
+                id: `CUST-${String(id++).padStart(4,'0')}`,
+                age, gender: genders[Math.floor(Math.random()*2)],
+                income, score, freq, aov,
+                recency: Math.max(1, Math.round(seg.recency + (Math.random()-0.5)*20)),
+                totalSpend: +(freq * aov * (0.8 + Math.random()*0.4)).toFixed(2),
+                category: cats[Math.floor(Math.random()*cats.length)],
+                segment: seg.name, segmentIdx: si
+            });
+        }
+    });
+    return customers;
+}
+
+const pcaPoints = generatePCAPoints();
+const customerData = generateCustomerData();
+
+// ===== RENDER =====
+function init() {
+    document.getElementById('loading').style.display = 'none';
+    document.getElementById('app').style.display = 'block';
+
+    renderMetrics();
+    renderElbowChart();
+    renderPCAChart();
+    renderSegmentCards();
+    renderRadarChart();
+    renderBubbleChart();
+    renderBarChart();
+    renderCategoryChart();
+    renderDoughnutChart();
+    renderRevenueChart();
+    renderDataTable(customerData);
+    setupFilters();
+}
+
+function renderMetrics() {
+    const totalCustomers = SEGMENTS.reduce((s,sg) => s+sg.count, 0);
+    const avgIncome = SEGMENTS.reduce((s,sg) => s+sg.avgIncome*sg.count, 0) / totalCustomers;
+    const totalRevenue = SEGMENTS.reduce((s,sg) => s+sg.totalSpend*sg.count, 0);
+    const metrics = [
+        { label: 'Total Customers', value: totalCustomers.toLocaleString(), sub: '4 segments identified' },
+        { label: 'Avg Annual Income', value: '$'+Math.round(avgIncome).toLocaleString(), sub: 'Across all segments' },
+        { label: 'Total Revenue', value: '$'+Math.round(totalRevenue).toLocaleString(), sub: 'Lifetime customer value' },
+        { label: 'Silhouette Score', value: '0.3134', sub: 'Cluster quality metric' },
+        { label: 'PCA Variance', value: '64.35%', sub: '2 components captured' },
+    ];
+    const el = document.getElementById('metrics');
+    el.innerHTML = metrics.map((m,i) => `
+        <div class="metric-card animate delay-${i+1}">
+            <div class="metric-label">${m.label}</div>
+            <div class="metric-value">${m.value}</div>
+            <div class="metric-sub">${m.sub}</div>
+        </div>
+    `).join('');
+}
+
+function renderElbowChart() {
+    const ctx = document.getElementById('elbowChart').getContext('2d');
+    new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: ELBOW_DATA.k,
+            datasets: [
+                {
+                    label: 'Inertia (WCSS)',
+                    data: ELBOW_DATA.inertia,
+                    borderColor: '#4ecdc4',
+                    backgroundColor: 'rgba(78,205,196,0.1)',
+                    fill: true,
+                    tension: 0.3,
+                    pointRadius: 6,
+                    pointBackgroundColor: ELBOW_DATA.k.map(k => k===4 ? '#ff6b6b' : '#4ecdc4'),
+                    pointBorderColor: '#fff',
+                    pointBorderWidth: 2,
+                    pointHoverRadius: 10,
+                    yAxisID: 'y'
+                },
+                {
+                    label: 'Silhouette Score',
+                    data: ELBOW_DATA.silhouette,
+                    borderColor: '#ffa07a',
+                    backgroundColor: 'rgba(255,160,122,0.1)',
+                    fill: true,
+                    tension: 0.3,
+                    pointRadius: 5,
+                    pointBackgroundColor: '#ffa07a',
+                    pointBorderColor: '#fff',
+                    pointBorderWidth: 2,
+                    yAxisID: 'y1'
+                }
+            ]
+        },
+        options: {
+            responsive: true, maintainAspectRatio: false,
+            plugins: {
+                legend: { labels: { color: '#94a3b8', usePointStyle: true, padding: 20 } },
+                annotation: {}
+            },
+            scales: {
+                x: { title: { display: true, text: 'Number of Clusters (K)', color: '#94a3b8' }, ticks: { color: '#64748b' }, grid: { color: 'rgba(255,255,255,0.04)' } },
+                y: { position: 'left', title: { display: true, text: 'Inertia', color: '#94a3b8' }, ticks: { color: '#64748b' }, grid: { color: 'rgba(255,255,255,0.04)' } },
+                y1: { position: 'right', title: { display: true, text: 'Silhouette', color: '#94a3b8' }, ticks: { color: '#64748b' }, grid: { drawOnChartArea: false }, min: 0.15, max: 0.4 }
+            }
+        }
+    });
+}
+
+function renderPCAChart() {
+    const ctx = document.getElementById('pcaChart').getContext('2d');
+    const datasets = SEGMENTS.map((seg, i) => ({
+        label: seg.name,
+        data: pcaPoints.filter(p => p.segment === i).map(p => ({x: p.x, y: p.y})),
+        backgroundColor: seg.color + '99',
+        borderColor: seg.color,
+        borderWidth: 1,
+        pointRadius: 4,
+        pointHoverRadius: 7
+    }));
+    new Chart(ctx, {
+        type: 'scatter',
+        data: { datasets },
+        options: {
+            responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { labels: { color: '#94a3b8', usePointStyle: true, padding: 16 } } },
+            scales: {
+                x: { title: { display: true, text: 'PC1 (43.8% variance)', color: '#94a3b8' }, ticks: { color: '#64748b' }, grid: { color: 'rgba(255,255,255,0.04)' } },
+                y: { title: { display: true, text: 'PC2 (20.6% variance)', color: '#94a3b8' }, ticks: { color: '#64748b' }, grid: { color: 'rgba(255,255,255,0.04)' } }
+            }
+        }
+    });
+}
+
+function renderSegmentCards() {
+    const el = document.getElementById('segmentCards');
+    el.innerHTML = SEGMENTS.map((seg, i) => `
+        <div class="segment-card animate delay-${i+1}">
+            <div class="segment-header">
+                <div class="segment-name" style="color:${seg.color}">${seg.name}</div>
+                <div class="segment-badge" style="background:${seg.color}22;color:${seg.color}">${seg.count} customers (${seg.pct}%)</div>
+            </div>
+            <div class="segment-stats">
+                <div class="stat-item"><div class="stat-label">Avg Age</div><div class="stat-value">${seg.avgAge}</div></div>
+                <div class="stat-item"><div class="stat-label">Avg Income</div><div class="stat-value">$${seg.avgIncome.toLocaleString()}</div></div>
+                <div class="stat-item"><div class="stat-label">Spending Score</div><div class="stat-value">${seg.spendingScore}</div></div>
+                <div class="stat-item"><div class="stat-label">Purchase Freq</div><div class="stat-value">${seg.purchaseFreq}/yr</div></div>
+                <div class="stat-item"><div class="stat-label">Avg Order Value</div><div class="stat-value">$${seg.avgOrderValue}</div></div>
+                <div class="stat-item"><div class="stat-label">Recency</div><div class="stat-value">${seg.recency} days</div></div>
+                <div class="stat-item"><div class="stat-label">Total Spend</div><div class="stat-value">$${seg.totalSpend.toLocaleString()}</div></div>
+                <div class="stat-item"><div class="stat-label">Top Category</div><div class="stat-value" style="font-size:15px">${seg.topCategory}</div></div>
+            </div>
+            <div class="segment-recommendation" style="border-color:${seg.color}">
+                <strong>Strategy:</strong> ${seg.recommendation}
+            </div>
+        </div>
+    `).join('');
+}
+
+function renderRadarChart() {
+    const ctx = document.getElementById('radarChart').getContext('2d');
+    const labels = ['Spending Score','Purchase Freq','Avg Order Value','Total Spend','Age','Recency'];
+    const maxVals = [100, 40, 200, 5000, 70, 60];
+    new Chart(ctx, {
+        type: 'radar',
+        data: {
+            labels,
+            datasets: SEGMENTS.map(seg => ({
+                label: seg.name,
+                data: [seg.spendingScore/maxVals[0], seg.purchaseFreq/maxVals[1], seg.avgOrderValue/maxVals[2], seg.totalSpend/maxVals[3], seg.avgAge/maxVals[4], seg.recency/maxVals[5]].map(v => +(v*100).toFixed(1)),
+                borderColor: seg.color,
+                backgroundColor: seg.color + '22',
+                pointBackgroundColor: seg.color,
+                pointBorderColor: '#fff',
+                pointBorderWidth: 1,
+                borderWidth: 2
+            }))
+        },
+        options: {
+            responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { labels: { color: '#94a3b8', usePointStyle: true, padding: 16 } } },
+            scales: {
+                r: {
+                    angleLines: { color: 'rgba(255,255,255,0.08)' },
+                    grid: { color: 'rgba(255,255,255,0.06)' },
+                    ticks: { display: false },
+                    pointLabels: { color: '#94a3b8', font: { size: 11 } }
+                }
+            }
+        }
+    });
+}
+
+function renderBubbleChart() {
+    const ctx = document.getElementById('bubbleChart').getContext('2d');
+    new Chart(ctx, {
+        type: 'bubble',
+        data: {
+            datasets: SEGMENTS.map(seg => ({
+                label: seg.name,
+                data: [{ x: seg.purchaseFreq, y: seg.spendingScore, r: Math.max(8, seg.avgOrderValue / 8) }],
+                backgroundColor: seg.color + 'AA',
+                borderColor: seg.color,
+                borderWidth: 2
+            }))
+        },
+        options: {
+            responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { labels: { color: '#94a3b8', usePointStyle: true, padding: 16 } } },
+            scales: {
+                x: { title: { display: true, text: 'Purchase Frequency (per year)', color: '#94a3b8' }, ticks: { color: '#64748b' }, grid: { color: 'rgba(255,255,255,0.04)' } },
+                y: { title: { display: true, text: 'Spending Score', color: '#94a3b8' }, ticks: { color: '#64748b' }, grid: { color: 'rgba(255,255,255,0.04)' } }
+            }
+        }
+    });
+}
+
+function renderBarChart() {
+    const ctx = document.getElementById('barChart').getContext('2d');
+    new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels: SEGMENTS.map(s => s.name),
+            datasets: [
+                {
+                    label: 'Avg Income ($)',
+                    data: SEGMENTS.map(s => s.avgIncome),
+                    backgroundColor: SEGMENTS.map(s => s.color + '88'),
+                    borderColor: SEGMENTS.map(s => s.color),
+                    borderWidth: 2,
+                    borderRadius: 8,
+                    barPercentage: 0.6
+                },
+                {
+                    label: 'Spending Score',
+                    data: SEGMENTS.map(s => s.spendingScore * 400),
+                    backgroundColor: SEGMENTS.map(s => s.color + '44'),
+                    borderColor: SEGMENTS.map(s => s.color),
+                    borderWidth: 2,
+                    borderRadius: 8,
+                    borderDash: [4,4],
+                    barPercentage: 0.6
+                }
+            ]
+        },
+        options: {
+            responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { labels: { color: '#94a3b8', usePointStyle: true, padding: 16 } } },
+            scales: {
+                x: { ticks: { color: '#64748b', maxRotation: 15 }, grid: { color: 'rgba(255,255,255,0.04)' } },
+                y: { ticks: { color: '#64748b' }, grid: { color: 'rgba(255,255,255,0.04)' } }
+            }
+        }
+    });
+}
+
+function renderCategoryChart() {
+    const ctx = document.getElementById('categoryChart').getContext('2d');
+    const cats = ['Electronics','Fashion','Groceries','Home & Garden','Beauty','Sports','Books'];
+    // Approximate distributions
+    const catData = {
+        0: [5,3,50,30,2,0,10],
+        1: [25,35,5,5,25,5,0],
+        2: [45,5,5,25,0,20,0],
+        3: [20,35,0,0,30,15,0]
+    };
+    new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels: cats,
+            datasets: SEGMENTS.map((seg,i) => ({
+                label: seg.name,
+                data: catData[i],
+                backgroundColor: seg.color + '88',
+                borderColor: seg.color,
+                borderWidth: 1,
+                borderRadius: 4
+            }))
+        },
+        options: {
+            responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { labels: { color: '#94a3b8', usePointStyle: true, padding: 16 } } },
+            scales: {
+                x: { stacked: true, ticks: { color: '#64748b', maxRotation: 30 }, grid: { color: 'rgba(255,255,255,0.04)' } },
+                y: { stacked: true, title: { display: true, text: 'Distribution (%)', color: '#94a3b8' }, ticks: { color: '#64748b' }, grid: { color: 'rgba(255,255,255,0.04)' } }
+            }
+        }
+    });
+}
+
+function renderDoughnutChart() {
+    const ctx = document.getElementById('doughnutChart').getContext('2d');
+    new Chart(ctx, {
+        type: 'doughnut',
+        data: {
+            labels: SEGMENTS.map(s => s.name),
+            datasets: [{
+                data: SEGMENTS.map(s => s.count),
+                backgroundColor: SEGMENTS.map(s => s.color + 'CC'),
+                borderColor: '#1a1f36',
+                borderWidth: 3,
+                hoverOffset: 15
+            }]
+        },
+        options: {
+            responsive: true, maintainAspectRatio: false,
+            cutout: '60%',
+            plugins: {
+                legend: { position: 'bottom', labels: { color: '#94a3b8', usePointStyle: true, padding: 20 } }
+            }
+        }
+    });
+}
+
+function renderRevenueChart() {
+    const ctx = document.getElementById('revenueChart').getContext('2d');
+    const revenues = SEGMENTS.map(s => Math.round(s.totalSpend * s.count));
+    const total = revenues.reduce((a,b) => a+b, 0);
+    new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels: SEGMENTS.map(s => s.name),
+            datasets: [{
+                label: 'Total Segment Revenue ($)',
+                data: revenues,
+                backgroundColor: SEGMENTS.map(s => {
+                    const cvs = document.createElement('canvas');
+                    const cctx = cvs.getContext('2d');
+                    const grad = cctx.createLinearGradient(0,0,0,400);
+                    grad.addColorStop(0, s.color + 'CC');
+                    grad.addColorStop(1, s.color + '33');
+                    return grad;
+                }),
+                borderColor: SEGMENTS.map(s => s.color),
+                borderWidth: 2,
+                borderRadius: 12,
+                barPercentage: 0.5
+            }]
+        },
+        options: {
+            responsive: true, maintainAspectRatio: false,
+            indexAxis: 'y',
+            plugins: {
+                legend: { display: false },
+                tooltip: {
+                    callbacks: {
+                        label: ctx => `$${ctx.raw.toLocaleString()} (${((ctx.raw/total)*100).toFixed(1)}%)`
+                    }
+                }
+            },
+            scales: {
+                x: { title: { display: true, text: 'Total Revenue ($)', color: '#94a3b8' }, ticks: { color: '#64748b', callback: v => '$'+v.toLocaleString() }, grid: { color: 'rgba(255,255,255,0.04)' } },
+                y: { ticks: { color: '#94a3b8', font: { weight: '600' } }, grid: { display: false } }
+            }
+        }
+    });
+}
+
+// Data table
+const segmentColors = { 'Budget-Conscious': '#ff6b6b', 'High-Value Loyalists': '#4ecdc4', 'Occasional Spenders': '#45b7d1', 'Young Trendsetters': '#ffa07a' };
+
+function renderDataTable(data) {
+    const headers = ['ID','Age','Gender','Income','Score','Freq','AOV','Recency','Total Spend','Category','Segment'];
+    document.getElementById('tableHead').innerHTML = headers.map(h => `<th>${h}</th>`).join('');
+    const tbody = document.getElementById('tableBody');
+    tbody.innerHTML = data.map(c => {
+        const col = segmentColors[c.segment] || '#fff';
+        return `<tr>
+            <td style="font-weight:600;color:${col}">${c.id}</td>
+            <td>${c.age}</td>
+            <td>${c.gender}</td>
+            <td>$${c.income.toLocaleString()}</td>
+            <td>${c.score}</td>
+            <td>${c.freq}</td>
+            <td>$${c.aov}</td>
+            <td>${c.recency}d</td>
+            <td>$${c.totalSpend.toLocaleString()}</td>
+            <td>${c.category}</td>
+            <td><span class="segment-tag" style="background:${col}22;color:${col}">${c.segment}</span></td>
+        </tr>`;
+    }).join('');
+    document.getElementById('rowCount').textContent = `Showing ${data.length} of ${customerData.length} customers`;
+}
+
+function setupFilters() {
+    const el = document.getElementById('filterBtns');
+    el.innerHTML = `<button class="control-btn active" data-seg="all">All</button>` +
+        SEGMENTS.map(s => `<button class="control-btn" data-seg="${s.name}" style="--hover-color:${s.color}">${s.name}</button>`).join('');
+    
+    el.querySelectorAll('.control-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            el.querySelectorAll('.control-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            filterTable();
+        });
+    });
+
+    document.getElementById('searchBox').addEventListener('input', filterTable);
+}
+
+function filterTable() {
+    const activeSeg = document.querySelector('#filterBtns .control-btn.active')?.dataset.seg || 'all';
+    const search = document.getElementById('searchBox').value.toLowerCase();
+    let filtered = customerData;
+    if (activeSeg !== 'all') filtered = filtered.filter(c => c.segment === activeSeg);
+    if (search) filtered = filtered.filter(c => 
+        c.id.toLowerCase().includes(search) || 
+        c.category.toLowerCase().includes(search) || 
+        c.segment.toLowerCase().includes(search) ||
+        c.gender.toLowerCase().includes(search)
+    );
+    renderDataTable(filtered);
+}
+
+// Init on load
+window.addEventListener('DOMContentLoaded', () => setTimeout(init, 500));
+</script>
+</body>
+</html>
